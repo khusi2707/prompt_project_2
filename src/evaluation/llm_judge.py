@@ -1,4 +1,4 @@
-﻿"""LLM-as-judge scoring pipeline using Gemini (google-generativeai).
+"""LLM-as-judge scoring pipeline using Gemini (google-generativeai).
 
 Exposes `evaluate_with_llm(reference, generated)` which returns a dict with
 accuracy, coherence, completeness, and overall scores. Returns safe defaults
@@ -9,7 +9,7 @@ import json
 import os
 from typing import Dict, Any
 
-import google.generativeai as genai
+from ..execution.llm_client import GeminiClient
 
 
 JUDGE_PROMPT = """
@@ -40,23 +40,16 @@ Return ONLY valid JSON:
 """
 
 
-def _configure_genai():
-	key = os.getenv("GEMINI_API_KEY")
-	if not key:
-		raise RuntimeError("GEMINI_API_KEY not set in environment")
-	genai.configure(api_key=key)
-	return genai
-
-
-def evaluate_with_llm(reference: str, generated: str, model: str = "gemini-3.1-pro") -> Dict[str, Any]:
+def evaluate_with_llm(reference: str, generated: str, model: str = "gemini-2.0-flash") -> Dict[str, Any]:
 	"""Call Gemini to evaluate and return parsed JSON scores.
 
 	Falls back to zeroed scores on any failure.
 	"""
 
-	gen = _configure_genai()
+	client = GeminiClient()
 
 	prompt = JUDGE_PROMPT.format(reference=reference, generated=generated)
+	messages = [{"role": "user", "content": prompt}]
 
 	try:
 		model_client = gen.GenerativeModel(model_name=model)
@@ -64,7 +57,8 @@ def evaluate_with_llm(reference: str, generated: str, model: str = "gemini-3.1-p
 		text = getattr(response, "text", None) or response.output[0].content[0].text
 		result = json.loads(text)
 		return result
-	except Exception:
+	except Exception as e:
+		print(f"LLM Judge Error: {e}")
 		return {
 			"accuracy": 0,
 			"coherence": 0,
